@@ -5,7 +5,7 @@ install:
 	uv sync
 
 run:
-	$(PYTHON) main.py $(MAP)
+	$(PYTHON) main.py $(MAP) --visual
 
 debug:
 	$(PYTHON) -m pdb main.py $(MAP)

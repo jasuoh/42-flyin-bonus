@@ -1,11 +1,11 @@
 import argparse
 import sys
+from pathlib import Path
 
 from fly_in.errors import FlyInError
 from fly_in.graph import Graph
 from fly_in.parsing import MapParser
-from fly_in.routing import SpaceTimeAStar, TurnPrinter
-from fly_in.routing.move import Move
+from fly_in.routing import RoutePlanner, TurnPrinter
 
 
 class FlyInApp:
@@ -15,29 +15,23 @@ class FlyInApp:
             description="Route drones from the start to the end zone.",
         )
         self._arguments.add_argument("map", help="path of the map file")
+        self._arguments.add_argument("--visual", action="store_true",
+                                     help="open the graphical view")
 
     def run(self, argv: list[str]) -> int:
         options = self._arguments.parse_args(argv)
         try:
-            graph = Graph(MapParser().parse_file(options.map))
-            graph.check_solvable()
-            moves = self._best_plan(graph)
+            drone_map = MapParser().parse_file(options.map)
+            moves = RoutePlanner().plan(Graph(drone_map))
         except FlyInError as error:
             print(f"Error: {error}", file=sys.stderr)
             return 1
         for line in TurnPrinter().lines(moves):
             print(line)
+        if options.visual:
+            from fly_in.visual import VisualApp
+            VisualApp().run(drone_map, moves, Path(options.map).stem)
         return 0
-
-    def _best_plan(self, graph: Graph) -> list[Move]:
-        with_priority = SpaceTimeAStar(graph, prefer_priority=True).plan()
-        without = SpaceTimeAStar(graph, prefer_priority=False).plan()
-        if self._turns(without) < self._turns(with_priority):
-            return without
-        return with_priority
-
-    def _turns(self, moves: list[Move]) -> int:
-        return max(move.arrival for move in moves)
 
 
 def main() -> None:

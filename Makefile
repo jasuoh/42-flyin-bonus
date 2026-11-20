@@ -1,27 +1,28 @@
-PYTHON := uv run PYTHON
+PYTHON := uv run python
+MAP ?= maps/easy/01_linear_path.txt
 
 install:
 	uv sync
 
 run:
-	$(PYTHON) main.py
+	$(PYTHON) main.py $(MAP)
 
 debug:
-	$(PYTHON) -m pdb main.py
+	$(PYTHON) -m pdb main.py $(MAP)
 
 clean:
-	find . -type d \( -name "__pycache__" -o -name ".mypy_cache" -o -name ".ruff_cache" -o -name ".cache" \) -prune -exec rm -rf {} +
+	find . -type d \( -name "__pycache__" -o -name ".mypy_cache" -o -name ".ruff_cache" \) -prune -exec rm -rf {} +
 
 fclean: clean
-	rm -rf .venv
+	rm -rf .venv .cache
 
 lint:
 	uv run flake8 .
-	uv run mypy .
+	uv run mypy . --warn-return-any --warn-unused-ignores --ignore-missing-imports --disallow-untyped-defs --check-untyped-defs
 
 lint-strict:
 	uv run flake8 .
-	uv run mypy --strict .
+	uv run mypy . --strict
 
 
 .PHONY: install run debug clean fclean lint lint-strict

@@ -1,0 +1,7 @@
+en.subject.pdf
+.cache/
+__pycache__/
+.mypy_cache/
+.venv/
+.DS_Store
+.ruff_cache

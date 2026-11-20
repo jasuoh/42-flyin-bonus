@@ -2,6 +2,7 @@ import argparse
 import sys
 
 from fly_in.errors import FlyInError
+from fly_in.graph import Graph
 from fly_in.models import DroneMap
 from fly_in.parsing import MapParser
 
@@ -18,6 +19,7 @@ class FlyInApp:
         options = self._arguments.parse_args(argv)
         try:
             drone_map = MapParser().parse_file(options.map)
+            Graph(drone_map).check_solvable()
         except FlyInError as error:
             print(f"Error: {error}", file=sys.stderr)
             return 1

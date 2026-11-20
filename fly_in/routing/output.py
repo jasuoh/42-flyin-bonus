@@ -2,7 +2,7 @@ from fly_in.routing.move import Move
 
 
 class TurnPrinter:
-    def lines(self, moves: list[Move]) -> list[str]:
+    def tokens(self, moves: list[Move]) -> dict[int, list[str]]:
         turns: dict[int, list[tuple[int, str]]] = {}
         for move in moves:
             if move.is_flight:
@@ -13,7 +13,10 @@ class TurnPrinter:
             turns.setdefault(move.arrival, []).append(
                 (move.drone, f"D{move.drone}-{move.target}")
             )
-        return [
-            " ".join(token for _, token in sorted(turns[turn]))
+        return {
+            turn: [token for _, token in sorted(turns[turn])]
             for turn in sorted(turns)
-        ]
+        }
+
+    def lines(self, moves: list[Move]) -> list[str]:
+        return [" ".join(tokens) for tokens in self.tokens(moves).values()]

@@ -243,7 +243,18 @@ start the replay.
 
 ### AI usage
 
-An AI coding assistant was used as a discussion partner for the space-time
-A\* design (heuristic, horizon, start-wait shortcut), to track down a replay
-bug in the visual (stepping back more than one turn), and to help write this
-README. The author reviewed and understands all code.
+An AI coding assistant was used for these parts of the project:
+
+- **Algorithm discussion:** as a discussion partner for the space-time A\*
+  design (heuristic, horizon, start-wait shortcut) and to walk through the
+  search step by step on small maps.
+- **Debugging:** to track down a replay bug in the visual (stepping back
+  more than one turn).
+- **Subject compliance:** to check the parser and the output against
+  subject v3.1, which found that `max_drones` on the start and end hub must
+  be ignored.
+- **Documentation:** to write the PEP 257 docstrings of all modules,
+  classes and functions, and to help write this README.
+
+All generated content was reviewed, tested against the subject maps, and
+is understood by the author.

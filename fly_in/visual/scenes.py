@@ -67,6 +67,7 @@ class IntroScene(Scene):
 
 class SimulationScene(Scene):
     SPEEDS = (0.4, 0.7, 1.2, 2.0, 4.0)
+    STEP_SPEED = 3.0
     LABEL_LIMIT = 60
 
     def __init__(
@@ -94,9 +95,9 @@ class SimulationScene(Scene):
         elif event.key == pg.K_SPACE:
             self.paused = not self.paused
         elif event.key == pg.K_RIGHT:
-            self.target = min(float(int(self.time) + 1), self.replay.turns)
+            self._step(1)
         elif event.key == pg.K_LEFT:
-            self.target = max(float(Replay.shown_turn(self.time) - 1), 0.0)
+            self._step(-1)
         elif event.key == pg.K_UP:
             self.speed = min(self.speed + 1, len(self.SPEEDS) - 1)
         elif event.key == pg.K_DOWN:
@@ -104,11 +105,22 @@ class SimulationScene(Scene):
         elif event.key == pg.K_r:
             self.time, self.target, self.paused = 0.0, None, False
 
+    def _step(self, direction: int) -> None:
+        self.paused = True
+        if self.target is not None:
+            turn = int(self.target) + direction
+        elif direction > 0:
+            turn = int(self.time) + 1
+        else:
+            turn = Replay.shown_turn(self.time) - 1
+        self.target = float(min(max(turn, 0), self.replay.turns))
+
     def update(self, dt: float) -> None:
         super().update(dt)
         self._frame += dt * 12
         step = dt * self.SPEEDS[self.speed]
         if self.target is not None:
+            step = dt * max(self.SPEEDS[self.speed], self.STEP_SPEED)
             if abs(self.target - self.time) <= step:
                 self.time, self.target = self.target, None
             else:

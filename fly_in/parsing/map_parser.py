@@ -157,9 +157,7 @@ class MapParser:
             y=self._int(y, "y coordinate"),
             zone_type=self._zone_type(metadata.get("zone", "normal")),
             role=role,
-            max_drones=self._positive_int(
-                metadata.get("max_drones", "1"), "max_drones"
-            ),
+            max_drones=self._max_drones(metadata, role),
             color=metadata.get("color"),
             line=self._line,
         )
@@ -167,6 +165,13 @@ class MapParser:
             raise self._fail(f"the {role.value} '{name}' cannot be blocked")
         self._zones[name] = zone
         return zone
+
+    def _max_drones(self, metadata: dict[str, str], role: ZoneRole) -> int:
+        if role is not ZoneRole.HUB:
+            return 1
+        return self._positive_int(
+            metadata.get("max_drones", "1"), "max_drones"
+        )
 
     def _split(
         self, value: str, allowed: tuple[str, ...]

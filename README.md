@@ -12,16 +12,21 @@ graph of zones. The goal is to deliver every drone in as **few turns** as
 possible. The program must also respect every rule of the subject:
 
 - A zone holds at most `max_drones` drones per turn (1 by default). The start
-  and end hubs have no limit.
+  and end hubs have no limit; `max_drones` on them is ignored.
 - A connection carries at most `max_link_capacity` drones per turn.
+- All moves of a turn happen at the same time. A drone that leaves a zone
+  frees its place for another drone in that same turn, so a single-file
+  column can advance one step per turn.
 - `restricted` zones take 2 turns to reach. The drone sits on the connection
-  for one turn and must arrive on the next one.
+  for one turn and must arrive on the next one. The connection is free
+  again on the turn the drone arrives.
 - `priority` zones cost 1 turn and are preferred when two routes tie.
 - `blocked` zones can never be entered.
 
 This repository is the bonus version. It replaces the step-by-step simulation
 with a **space-time A\*** that plans every drone ahead of time. It reaches
-every performance target of the subject, including the challenger map.
+the **exact optimum** on all 9 easy, medium and hard maps and on the
+challenger map (43 turns). That is both bonus goals of subject v3.1.
 
 ## Instructions
 
@@ -39,31 +44,46 @@ make clean / make fclean                       # caches / caches + venv
 ```
 
 On an invalid map, the program prints a single `Error: line N: ...` message
-to stderr and exits with code 1. It does the same when there is no path from
-start to end.
+to stderr and exits with code 1. A valid map without any path from start to
+end is not a parse error. The program reports it as
+`Error: no path from '<start>' to '<end>' ...` and also exits with code 1,
+without crashing or looping.
 
-### Output format
+### Example input and output
 
-The program prints one line per turn. Each line lists the moves of that
-turn. Here is `maps/extra/08_restricted_capacity_relay.txt`: 5 drones, `h1`
-is restricted, and the link `h1-h3` takes only one drone per turn:
+`maps/easy/02_simple_fork.txt`: 4 drones, a `junction` for 2 drones, then two
+parallel paths:
 
 ```
-$ uv run python main.py maps/extra/08_restricted_capacity_relay.txt
-D1-h0-h1
-D1-h1 D2-h0-h1
-D1-h3 D2-h1 D3-h0-h1
-D2-h3 D3-h1 D4-h0-h1
-D3-h3 D4-h1 D5-h0-h1
-D4-h3 D5-h1
-D5-h3
+nb_drones: 4
+
+start_hub: start 0 0 [color=green]
+hub: junction 1 0 [color=yellow max_drones=2]
+hub: path_a 2 1 [color=blue]
+hub: path_b 2 -1 [color=blue]
+end_hub: goal 3 0 [color=red]
+
+connection: start-junction [max_link_capacity=2]
+connection: junction-path_a
+connection: junction-path_b
+connection: path_a-goal
+connection: path_b-goal
 ```
 
-`D<id>-<zone>` means the drone reached that zone. `D<id>-<from>-<to>` means
-the drone is on the connection towards a restricted zone. The result is
-optimal: the first drone needs 3 turns, after which `h1-h3` lets one drone
-through per turn. The drones also leave the start just in time, without
-waiting in `h1`.
+```
+$ uv run python main.py maps/easy/02_simple_fork.txt
+D1-junction D2-junction
+D1-path_a D2-path_b D3-junction D4-junction
+D1-goal D2-goal D3-path_a D4-path_b
+D3-goal D4-goal
+```
+
+Each line is one turn. `D<id>-<zone>` means the drone reached that zone.
+`D<id>-<from>-<to>` means it is on the connection towards a restricted
+zone. Drones that do not move are left out.
+
+The result is 4 turns, which is the optimum. The drones split over both
+paths, and D3/D4 move into `junction` in the same turn that D1/D2 leave it.
 
 ## Project structure
 
@@ -80,7 +100,7 @@ fly_in/
     planner.py             runs A* twice (with/without priority), keeps best
     move.py, output.py     Move record and turn-by-turn printer
   visual/                  Pygame app, scenes, replay, layout, assets
-maps/                      easy, medium, hard, challenger, critical, extra
+maps/                      the subject maps: easy, medium, hard, challenger
 ```
 
 ## Algorithm
@@ -128,8 +148,11 @@ drone plans around the bookings of the drones before it.
   inside the horizon.
 
 When the goal is popped, `_book` walks the path back. It books the link at
-each departure turn and the target zone at each arrival and waiting turn,
-then returns the `Move`s.
+each departure turn only. For a restricted zone, this means the connection
+is free again on the arrival turn, as the subject requires. It also books
+the target zone at each arrival and waiting turn, then returns the `Move`s.
+The zone a drone leaves is not booked for its departure turn, so the next
+drone can move in during that same turn.
 
 ### 4. Two runs, keep the best
 
@@ -149,26 +172,39 @@ well under 0.2 s. Reservations are dictionaries keyed by `(zone, turn)` and
 
 Prioritized planning is not globally optimal: an early drone can take a
 slot that would have suited a later one better. Running two variants and
-starting drones as late as possible (the `away` tie-break) reduces this, and
-every subject target is met.
+starting drones as late as possible (the `away` tie-break) reduces this. On
+all subject maps the result is still the exact optimum.
 
 ## Performance
 
-| Map | Drones | Target | Turns |
-|---|---:|---:|---:|
-| easy/01_linear_path | 2 | ≤ 6 | 4 |
-| easy/02_simple_fork | 3 | ≤ 6 | 5 |
-| easy/03_basic_capacity | 4 | ≤ 8 | 6 |
-| medium/01_dead_end_trap | 5 | ≤ 15 | 8 |
-| medium/02_circular_loop | 6 | ≤ 20 | 11 |
-| medium/03_priority_puzzle | 4 | ≤ 12 | 7 |
-| hard/01_maze_nightmare | 8 | ≤ 45 | 14 |
-| hard/02_capacity_hell | 12 | ≤ 60 | 18 |
-| hard/03_ultimate_challenge | 15 | ≤ 35 | 26 |
-| challenger/01_the_impossible_dream | 25 | record 45 | **43** |
+Subject v3.1 gives one reference per map: the **optimum**, the fewest turns
+physically possible. To pass, every easy, medium and hard map must stay
+within 1.25 × optimum. Reaching the exact optimum is the bonus.
 
-All outputs were checked against the subject rules with an independent
-tester: no violations on any valid map in `maps/`.
+| Map | Drones | Optimum | Pass (≤ 1.25×) | Turns | Time |
+|---|---:|---:|---:|---:|---:|
+| easy/01_linear_path | 2 | 4 | 5 | **4** | < 0.1 s |
+| easy/02_simple_fork | 4 | 4 | 5 | **4** | < 0.1 s |
+| easy/03_basic_capacity | 4 | 4 | 5 | **4** | < 0.1 s |
+| medium/01_dead_end_trap | 5 | 8 | 10 | **8** | < 0.2 s |
+| medium/02_circular_loop | 6 | 10 | 12 | **10** | < 0.1 s |
+| medium/03_priority_puzzle | 5 | 6 | 7 | **6** | < 0.1 s |
+| hard/01_maze_nightmare | 8 | 13 | 16 | **13** | < 0.1 s |
+| hard/02_capacity_hell | 12 | 16 | 20 | **16** | < 0.1 s |
+| hard/03_ultimate_challenge | 15 | 26 | 32 | **26** | < 0.1 s |
+| challenger/01_the_impossible_dream | 25 | 43 | optional | **43** | < 0.2 s |
+
+Every map reaches its optimum. The outputs were also checked against all
+movement, occupancy and capacity rules with an independent tester: no
+violations.
+
+Run it yourself:
+
+```bash
+for map in maps/*/*.txt; do
+  echo "$map: $(uv run python main.py "$map" | wc -l) turns"
+done
+```
 
 ## Visual representation
 

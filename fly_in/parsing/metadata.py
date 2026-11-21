@@ -1,10 +1,28 @@
+"""Parsing of the [key=value ...] metadata block."""
+
+
 class MetadataParser:
+    """Splits a line into plain fields and its metadata."""
+
     OPEN = "["
     CLOSE = "]"
 
     def split(
         self, text: str, allowed: tuple[str, ...]
     ) -> tuple[list[str], dict[str, str]]:
+        """Split a value into fields and metadata.
+
+        Args:
+            text: Text after the 'key:' part of a line.
+            allowed: Metadata keys allowed on this kind of line.
+
+        Returns:
+            The whitespace-separated fields before the block, and the
+            metadata as a dict (empty if there is no block).
+
+        Raises:
+            ValueError: If the block is malformed.
+        """
         start = text.find(self.OPEN)
         end = text.find(self.CLOSE)
         if start == -1 and end == -1:
@@ -26,6 +44,18 @@ class MetadataParser:
     def _parse_pairs(
         self, block: str, allowed: tuple[str, ...]
     ) -> dict[str, str]:
+        """Parse the inside of a metadata block.
+
+        Args:
+            block: Text between '[' and ']'.
+            allowed: Allowed metadata keys.
+
+        Returns:
+            The key=value pairs as a dict.
+
+        Raises:
+            ValueError: On a malformed, unknown or repeated key.
+        """
         pairs: dict[str, str] = {}
         for token in block.split():
             key, equals, value = token.partition("=")

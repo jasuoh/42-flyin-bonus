@@ -1,3 +1,5 @@
+"""Window and main loop of the visualisation."""
+
 import pygame as pg
 
 from fly_in.models import DroneMap
@@ -8,9 +10,18 @@ from fly_in.visual.scenes import IntroScene, Scene, SimulationScene
 
 
 class VisualApp:
+    """Opens the window and runs the scenes."""
+
     FPS = 60
 
     def run(self, drone_map: DroneMap, moves: list[Move], title: str) -> None:
+        """Show the simulation until the user quits.
+
+        Args:
+            drone_map: The parsed map.
+            moves: The planned moves.
+            title: Name shown in the side panel.
+        """
         pg.init()
         try:
             screen = pg.display.set_mode(SIZE, pg.SCALED | pg.RESIZABLE)
@@ -24,6 +35,12 @@ class VisualApp:
             pg.quit()
 
     def _loop(self, screen: pg.Surface, scene: Scene) -> None:
+        """Run the frame loop and switch scenes.
+
+        Args:
+            screen: Window surface.
+            scene: First scene to show.
+        """
         clock = pg.time.Clock()
         while not scene.quit:
             dt = clock.tick(self.FPS) / 1000

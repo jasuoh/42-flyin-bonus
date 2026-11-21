@@ -1,3 +1,5 @@
+"""Space-time A* that plans the drones one after another."""
+
 import heapq
 
 from fly_in.errors import UnsolvableMapError
@@ -10,7 +12,19 @@ State = tuple[str, int]
 
 
 class SpaceTimeAStar:
+    """Cooperative space-time A* over (zone, turn) states.
+
+    Each drone searches the fastest path through zones and turns that
+    are still free in the reservation table, then books that path.
+    """
+
     def __init__(self, graph: Graph, prefer_priority: bool = True) -> None:
+        """Prepare the heuristic and an empty reservation table.
+
+        Args:
+            graph: Graph of the map.
+            prefer_priority: Prefer priority zones when routes tie.
+        """
         self._graph = graph
         self._prefer_priority = prefer_priority
         self._start = graph.map.start.name
@@ -23,12 +37,25 @@ class SpaceTimeAStar:
         self._last_arrival = 0
 
     def plan(self) -> list[Move]:
+        """Plan all drones, in order of their id.
+
+        Returns:
+            The moves of every drone.
+        """
         moves: list[Move] = []
         for drone in range(1, self._graph.map.nb_drones + 1):
             moves.extend(self._plan_drone(drone))
         return moves
 
     def _turns_to_end(self) -> dict[str, int]:
+        """Compute the heuristic with a backwards Dijkstra.
+
+        Ignores other drones, so the result never overestimates.
+
+        Returns:
+            The minimum number of turns from each zone to the end hub.
+            Zones that cannot reach the end are missing.
+        """
         remaining = {self._end: 0}
         queue = [(0, self._end)]
         while queue:
@@ -43,6 +70,17 @@ class SpaceTimeAStar:
         return remaining
 
     def _plan_drone(self, drone: int) -> list[Move]:
+        """Find and book the fastest path of one drone.
+
+        Args:
+            drone: Id of the drone.
+
+        Returns:
+            The moves of this drone.
+
+        Raises:
+            UnsolvableMapError: If no path exists within the horizon.
+        """
         start: State = (self._start, 0)
         horizon = self._last_arrival + self._remaining[self._start]
         came_from: dict[State, State] = {}
@@ -74,6 +112,19 @@ class SpaceTimeAStar:
     def _rank(
         self, rank: tuple[int, int], state: State, following: State
     ) -> tuple[int, int]:
+        """Compute the tie-break rank of a successor.
+
+        Smaller is better: first fewer turns away from the start, then
+        more priority zones.
+
+        Args:
+            rank: Rank of the current state.
+            state: Current state.
+            following: Successor state.
+
+        Returns:
+            The rank of the successor.
+        """
         away, priority = rank
         if following[0] != self._start:
             away += following[1] - state[1]
@@ -83,6 +134,15 @@ class SpaceTimeAStar:
         return away, priority
 
     def _successors(self, state: State, horizon: int) -> list[State]:
+        """List the states reachable in one step.
+
+        Args:
+            state: Current (zone, turn).
+            horizon: Latest allowed arrival at the end hub.
+
+        Returns:
+            Waiting and moving successors that respect the reservations.
+        """
         zone, turn = state
         result: list[State] = []
         if zone == self._start:
@@ -102,6 +162,15 @@ class SpaceTimeAStar:
         return result
 
     def _next_start_departure(self, earliest: int, horizon: int) -> int | None:
+        """Find the next free departure from the start.
+
+        Args:
+            earliest: Earliest departure turn to consider.
+            horizon: Latest allowed turn.
+
+        Returns:
+            The earliest turn any exit of the start is free, or None.
+        """
         best: int | None = None
         for neighbour in self._first_free:
             if neighbour not in self._remaining:
@@ -116,6 +185,16 @@ class SpaceTimeAStar:
         return best
 
     def _first_free_departure(self, neighbour: str) -> int:
+        """Find and cache the first free departure to an exit.
+
+        Bookings are only ever added, so the cached turn can only grow.
+
+        Args:
+            neighbour: Zone next to the start.
+
+        Returns:
+            The first turn a drone may fly from the start to it.
+        """
         turn = self._first_free[neighbour]
         while self._reservations.arrival(
             self._start, neighbour, turn
@@ -127,6 +206,16 @@ class SpaceTimeAStar:
     def _book(
         self, drone: int, goal: State, came_from: dict[State, State]
     ) -> list[Move]:
+        """Turn a found path into moves and book it.
+
+        Args:
+            drone: Id of the drone.
+            goal: The reached end state.
+            came_from: Predecessor of every visited state.
+
+        Returns:
+            The moves along the path.
+        """
         path = [goal]
         while path[-1] in came_from:
             path.append(came_from[path[-1]])

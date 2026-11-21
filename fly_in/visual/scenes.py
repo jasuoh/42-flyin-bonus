@@ -1,3 +1,5 @@
+"""Intro and simulation scenes of the visual."""
+
 from abc import ABC, abstractmethod
 
 import pygame as pg
@@ -14,7 +16,15 @@ PANEL = pg.Rect(990, 70, 270, 600)
 
 
 class Scene(ABC):
+    """Base class of a screen with its own input and drawing."""
+
     def __init__(self, assets: Assets, backdrop: Backdrop) -> None:
+        """Store the shared assets and backdrop.
+
+        Args:
+            assets: Loaded assets.
+            backdrop: Animated background.
+        """
         self.assets = assets
         self.backdrop = backdrop
         self.next: Scene | None = None
@@ -22,18 +32,45 @@ class Scene(ABC):
 
     @abstractmethod
     def handle(self, event: pg.event.Event) -> None:
-        pass
+        """React to one input event.
+
+        Args:
+            event: The pygame event.
+        """
 
     def update(self, dt: float) -> None:
+        """Advance the animation.
+
+        Args:
+            dt: Seconds since the last frame.
+        """
         self.backdrop.update(dt)
 
     def draw(self, surface: pg.Surface) -> None:
+        """Draw the scene.
+
+        Args:
+            surface: Target surface.
+        """
         self.backdrop.draw(surface)
 
     def text(
         self, surface: pg.Surface, font: pg.font.Font, text: str,
         anchor: str, pos: tuple[float, float], color: str = "white"
     ) -> pg.Rect:
+        """Draw text with a colored shadow.
+
+        Args:
+            surface: Target surface.
+            font: Font to use.
+            text: Text to draw.
+            anchor: Rect attribute to place, e.g. 'center' or 'topleft'.
+            pos: Position of the anchor.
+            color: Text color.
+
+        Returns:
+            The rectangle of the drawn text.
+        """
         shadow = font.render(text, True, ACCENT)
         label = font.render(text, True, color)
         rect = label.get_rect(**{anchor: pos})
@@ -43,17 +80,34 @@ class Scene(ABC):
 
 
 class IntroScene(Scene):
+    """Title screen shown before the simulation."""
+
     def __init__(self, following: Scene) -> None:
+        """Create the intro.
+
+        Args:
+            following: Scene to show after a key press or click.
+        """
         super().__init__(following.assets, following.backdrop)
         self.following = following
 
     def handle(self, event: pg.event.Event) -> None:
+        """Start on any key or click, quit on Escape.
+
+        Args:
+            event: The pygame event.
+        """
         if event.type == pg.KEYDOWN and event.key == pg.K_ESCAPE:
             self.quit = True
         elif event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN):
             self.next = self.following
 
     def draw(self, surface: pg.Surface) -> None:
+        """Draw the title screen.
+
+        Args:
+            surface: Target surface.
+        """
         super().draw(surface)
         center = SIZE[0] / 2
         self.text(surface, self.assets.title, "Fly-In", "center",
@@ -66,6 +120,8 @@ class IntroScene(Scene):
 
 
 class SimulationScene(Scene):
+    """Replay of the planned simulation with controls."""
+
     SPEEDS = (0.4, 0.7, 1.2, 2.0, 4.0)
     STEP_SPEED = 3.0
     LABEL_LIMIT = 60
@@ -74,6 +130,15 @@ class SimulationScene(Scene):
         self, assets: Assets, backdrop: Backdrop, drone_map: DroneMap,
         moves: list[Move], title: str
     ) -> None:
+        """Prepare the layout, the replay and the static network.
+
+        Args:
+            assets: Loaded assets.
+            backdrop: Animated background.
+            drone_map: The parsed map.
+            moves: The planned moves.
+            title: Name shown in the side panel.
+        """
         super().__init__(assets, backdrop)
         self.map = drone_map
         self.title = title
@@ -88,6 +153,11 @@ class SimulationScene(Scene):
         self._network = self._draw_network()
 
     def handle(self, event: pg.event.Event) -> None:
+        """Handle the playback keys.
+
+        Args:
+            event: The pygame event.
+        """
         if event.type != pg.KEYDOWN:
             return
         if event.key == pg.K_ESCAPE:
@@ -106,6 +176,14 @@ class SimulationScene(Scene):
             self.time, self.target, self.paused = 0.0, None, False
 
     def _step(self, direction: int) -> None:
+        """Pause and step one turn back or forward.
+
+        Repeated presses add up, because the step starts from the pending
+        target turn.
+
+        Args:
+            direction: -1 for back, 1 for forward.
+        """
         self.paused = True
         if self.target is not None:
             turn = int(self.target) + direction
@@ -116,6 +194,11 @@ class SimulationScene(Scene):
         self.target = float(min(max(turn, 0), self.replay.turns))
 
     def update(self, dt: float) -> None:
+        """Advance the time towards the target or play on.
+
+        Args:
+            dt: Seconds since the last frame.
+        """
         super().update(dt)
         self._frame += dt * 12
         step = dt * self.SPEEDS[self.speed]
@@ -129,6 +212,11 @@ class SimulationScene(Scene):
             self.time = min(self.time + step, float(self.replay.turns))
 
     def _draw_network(self) -> pg.Surface:
+        """Draw zones and connections once.
+
+        Returns:
+            A transparent surface with the static network.
+        """
         surface = pg.Surface(SIZE, pg.SRCALPHA)
         for link in self.map.connections:
             width = 2 + min(link.max_link_capacity, 4)
@@ -150,6 +238,11 @@ class SimulationScene(Scene):
         return surface
 
     def draw(self, surface: pg.Surface) -> None:
+        """Draw the map, the drones and the panel.
+
+        Args:
+            surface: Target surface.
+        """
         super().draw(surface)
         surface.blit(self._network, (0, 0))
         turn = Replay.shown_turn(self.time)
@@ -158,6 +251,12 @@ class SimulationScene(Scene):
         self._draw_panel(surface, turn)
 
     def _draw_capacities(self, surface: pg.Surface, turn: int) -> None:
+        """Draw the occupancy label of every zone.
+
+        Args:
+            surface: Target surface.
+            turn: Turn shown.
+        """
         occupancy = self.replay.occupancy(turn)
         for zone in self.map.zones.values():
             point = self.layout.point(zone.name)
@@ -172,6 +271,11 @@ class SimulationScene(Scene):
                       (point.x, point.y + 42), "lightcyan")
 
     def _draw_drones(self, surface: pg.Surface) -> None:
+        """Draw every visible drone at its animated position.
+
+        Args:
+            surface: Target surface.
+        """
         sprite = self.assets.drone_frames[int(self._frame) % 6]
         labels = self.map.nb_drones <= self.LABEL_LIMIT
         for drone in self.replay.drones:
@@ -184,6 +288,12 @@ class SimulationScene(Scene):
                           "midtop", (point.x, point.y + 12))
 
     def _draw_panel(self, surface: pg.Surface, turn: int) -> None:
+        """Draw the side panel and the key help.
+
+        Args:
+            surface: Target surface.
+            turn: Turn shown.
+        """
         box = pg.Surface(PANEL.size, pg.SRCALPHA)
         box.fill((40, 30, 70, 140))
         surface.blit(box, PANEL)

@@ -58,6 +58,30 @@ class Replay:
                 place = (move.target, move.target)
         return place
 
+    def route(self, drone: int) -> list[Move]:
+        """Return the moves of one drone in order.
+
+        Args:
+            drone: Drone id.
+
+        Returns:
+            A copy of the drone's moves, sorted by departure.
+        """
+        return list(self._moves[drone])
+
+    def drones_in(self, zone: str, turn: int) -> list[int]:
+        """Return the drones inside a zone at the end of a turn.
+
+        Args:
+            zone: Zone name.
+            turn: Turn number.
+
+        Returns:
+            Drone ids, drones on a connection are not counted.
+        """
+        return [drone for drone, place in self.places(turn).items()
+                if place == (zone, zone)]
+
     @lru_cache(maxsize=4)
     def places(self, turn: int) -> dict[int, Place]:
         """Return the place of every drone on a turn.

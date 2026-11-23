@@ -8,7 +8,11 @@ from fly_in.visual.assets import SIZE, Assets
 
 
 class Backdrop:
-    """Parallax sky layers with falling flakes."""
+    """Parallax sky layers with falling flakes.
+
+    Positions are stored as fractions of the window, so the backdrop
+    follows any window size.
+    """
 
     SPEEDS = (4.0, 8.0, 14.0, 24.0)
     FLAKES = 40
@@ -19,22 +23,24 @@ class Backdrop:
         Args:
             assets: Loaded assets.
         """
-        self._layers = assets.layers
-        self._scroll = [0.0 for _ in self._layers]
-        self._flakes = [self._new_flake(random.uniform(0, SIZE[1]))
+        self._sources = assets.layers
+        self._layers: list[pg.Surface] = []
+        self._size = (0, 0)
+        self._scroll = [0.0 for _ in self._sources]
+        self._flakes = [self._new_flake(random.random())
                         for _ in range(self.FLAKES)]
 
     def _new_flake(self, y: float) -> list[float]:
         """Create a flake at a random x position.
 
         Args:
-            y: Start height.
+            y: Start height as a fraction of the window.
 
         Returns:
-            [x, y, speed, radius].
+            [x, y, speed, radius], x, y and speed relative to the window.
         """
-        return [random.uniform(0, SIZE[0]), y,
-                random.uniform(15, 60), random.uniform(1, 3)]
+        return [random.random(), y,
+                random.uniform(15, 60) / SIZE[1], random.uniform(1, 3)]
 
     def update(self, dt: float) -> None:
         """Scroll the layers and move the flakes.
@@ -43,11 +49,27 @@ class Backdrop:
             dt: Seconds since the last frame.
         """
         for index, speed in enumerate(self.SPEEDS):
-            self._scroll[index] = (self._scroll[index] + speed * dt) % SIZE[0]
+            self._scroll[index] = (self._scroll[index]
+                                   + speed * dt / SIZE[0]) % 1.0
         for flake in self._flakes:
             flake[1] += flake[2] * dt
-            if flake[1] > SIZE[1]:
-                flake[:] = self._new_flake(0)
+            if flake[1] > 1.0:
+                flake[:] = self._new_flake(0.0)
+
+    def _fit(self, size: tuple[int, int]) -> None:
+        """Scale the layers so they cover the window.
+
+        Args:
+            size: Window size in pixels.
+        """
+        self._size = size
+        self._layers = []
+        for layer in self._sources:
+            factor = max(size[0] / layer.get_width(),
+                         size[1] / layer.get_height())
+            self._layers.append(pg.transform.scale(layer, (
+                round(layer.get_width() * factor),
+                round(layer.get_height() * factor))))
 
     def draw(self, surface: pg.Surface) -> None:
         """Draw the background.
@@ -55,8 +77,15 @@ class Backdrop:
         Args:
             surface: Target surface.
         """
+        width, height = surface.get_size()
+        if (width, height) != self._size:
+            self._fit((width, height))
         for layer, scroll in zip(self._layers, self._scroll):
-            surface.blit(layer, (scroll, 0))
-            surface.blit(layer, (scroll - SIZE[0], 0))
+            left = scroll * layer.get_width()
+            top = height - layer.get_height()
+            surface.blit(layer, (left, top))
+            surface.blit(layer, (left - layer.get_width(), top))
+        ui = height / SIZE[1]
         for x, y, _, radius in self._flakes:
-            pg.draw.circle(surface, "white", (x, y), radius)
+            pg.draw.circle(surface, "white", (x * width, y * height),
+                           radius * ui)

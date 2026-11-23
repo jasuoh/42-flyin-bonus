@@ -318,7 +318,7 @@ class SimulationScene(Scene):
         """Draw zones, connections and the labels that fit, once.
 
         A label is only drawn when it overlaps no zone and no other label.
-        Start and end are labelled first.
+        Start and end are always labelled, before all other zones.
 
         Args:
             size: Window size in pixels.
@@ -360,7 +360,8 @@ class SimulationScene(Scene):
             usage = self._label_rect(
                 self._usage(zone, self.map.nb_drones), "midtop",
                 name.midbottom)
-            if self._is_free([name, usage], taken, bounds):
+            if zone.is_unlimited or self._is_free([name, usage], taken,
+                                                  bounds):
                 taken += [name, usage]
                 self.text(surface, self.assets.small, zone.name, "topleft",
                           name.topleft)

@@ -10,15 +10,15 @@ from fly_in.models import DroneMap
 class MapLayout:
     """Fits the map into a screen area."""
 
-    RING = 16.0
     PER_RING = 8
 
-    def __init__(self, drone_map: DroneMap, area: Rect) -> None:
+    def __init__(self, drone_map: DroneMap, area: Rect, ring: float) -> None:
         """Scale and center the zone coordinates.
 
         Args:
             drone_map: The parsed map.
             area: Screen area to fill.
+            ring: Largest radius of the first drone ring in a zone.
         """
         zones = drone_map.zones.values()
         low_x = min(zone.x for zone in zones)
@@ -33,6 +33,25 @@ class MapLayout:
         self.points = {
             zone.name: offset + Vector2(zone.x - low_x, zone.y - low_y) * scale
             for zone in zones
+        }
+        self.room = self._rooms(max(area.width, area.height))
+        self.spacing = min(self.room.values())
+        self.ring = min(ring, self.spacing * 0.35)
+
+    def _rooms(self, fallback: float) -> dict[str, float]:
+        """Measure the free space around every zone.
+
+        Args:
+            fallback: Room of a zone without neighbours.
+
+        Returns:
+            Distance to the nearest other zone, per zone name.
+        """
+        return {
+            name: min((point.distance_to(other)
+                       for other_name, other in self.points.items()
+                       if other_name != name), default=fallback)
+            for name, point in self.points.items()
         }
 
     def point(self, name: str) -> Vector2:
@@ -75,6 +94,6 @@ class MapLayout:
             return Vector2(self.points[name])
         ring = slot // self.PER_RING
         angle = 2 * math.pi * slot / min(count, self.PER_RING)
-        radius = self.RING * (ring + 1)
+        radius = self.ring * (ring + 1)
         return self.points[name] + Vector2(math.cos(angle),
                                            math.sin(angle)) * radius

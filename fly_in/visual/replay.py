@@ -16,6 +16,8 @@ class Replay:
     """Answers position questions about a planned simulation."""
 
     MOVE_SHARE = 0.75
+    CROWD = 3
+    """Most drones shown waiting at the start or delivered at the end."""
 
     def __init__(
         self, drone_map: DroneMap, moves: list[Move], layout: MapLayout
@@ -58,6 +60,30 @@ class Replay:
                 place = (move.target, move.target)
         return place
 
+    def route(self, drone: int) -> list[Move]:
+        """Return the moves of one drone in order.
+
+        Args:
+            drone: Drone id.
+
+        Returns:
+            A copy of the drone's moves, sorted by departure.
+        """
+        return list(self._moves[drone])
+
+    def drones_in(self, zone: str, turn: int) -> list[int]:
+        """Return the drones inside a zone at the end of a turn.
+
+        Args:
+            zone: Zone name.
+            turn: Turn number.
+
+        Returns:
+            Drone ids, drones on a connection are not counted.
+        """
+        return [drone for drone, place in self.places(turn).items()
+                if place == (zone, zone)]
+
     @lru_cache(maxsize=4)
     def places(self, turn: int) -> dict[int, Place]:
         """Return the place of every drone on a turn.
@@ -86,8 +112,41 @@ class Replay:
         return count
 
     @lru_cache(maxsize=4)
+    def slots(self, turn: int) -> dict[int, int]:
+        """Number the drones inside each zone on a turn.
+
+        Args:
+            turn: Turn number.
+
+        Returns:
+            Index of every drone among the drones of its zone, in drone
+            order. Drones on a connection have no slot.
+        """
+        taken: dict[str, int] = {}
+        slots: dict[int, int] = {}
+        for drone, (origin, target) in self.places(turn).items():
+            if origin == target:
+                slots[drone] = taken.get(target, 0)
+                taken[target] = slots[drone] + 1
+        return slots
+
+    def is_crowded(self, zone: str) -> bool:
+        """Whether a zone can hold more drones than are shown.
+
+        Args:
+            zone: Zone name.
+
+        Returns:
+            True for the start and the end zone.
+        """
+        return zone in (self.map.start.name, self.map.end.name)
+
+    @lru_cache(maxsize=4)
     def points(self, turn: int) -> dict[int, Vector2]:
         """Return the screen position of every drone on a turn.
+
+        In the start and end zone only CROWD drones get a place on the
+        ring, the others wait stacked in the center.
 
         Args:
             turn: Turn number.
@@ -95,18 +154,35 @@ class Replay:
         Returns:
             Position per drone id.
         """
-        places = self.places(turn)
         count = self.occupancy(turn)
-        slots: dict[str, int] = {}
+        slots = self.slots(turn)
         points: dict[int, Vector2] = {}
-        for drone, (origin, target) in places.items():
+        for drone, (origin, target) in self.places(turn).items():
             if origin != target:
                 points[drone] = self.layout.midpoint(origin, target)
                 continue
-            slot = slots.get(target, 0)
-            slots[target] = slot + 1
-            points[drone] = self.layout.spot(target, slot, count[target])
+            slot, total = slots[drone], count[target]
+            if self.is_crowded(target):
+                total = min(total, self.CROWD)
+                if slot >= self.CROWD:
+                    points[drone] = self.layout.point(target)
+                    continue
+            points[drone] = self.layout.spot(target, slot, total)
         return points
+
+    def _is_stacked(self, drone: int, turn: int) -> bool:
+        """Whether a drone waits unseen in the start or end stack.
+
+        Args:
+            drone: Drone id.
+            turn: Turn number.
+
+        Returns:
+            True if the drone is in the start or end zone beyond CROWD.
+        """
+        origin, target = self.place(drone, turn)
+        return (origin == target and self.is_crowded(target)
+                and self.slots(turn)[drone] >= self.CROWD)
 
     def position(self, drone: int, time: float) -> Vector2:
         """Return the animated position of a drone.
@@ -128,7 +204,8 @@ class Replay:
     def is_hidden(self, drone: int, time: float) -> bool:
         """Whether a drone should not be drawn.
 
-        Drones still waiting at the start or already delivered are hidden.
+        Only drones stacked in the start or end zone on both sides of the
+        time are hidden, so leaving and arriving drones stay visible.
 
         Args:
             drone: Drone id.
@@ -137,10 +214,8 @@ class Replay:
         Returns:
             True if the drone is hidden.
         """
-        start, end = self.map.start.name, self.map.end.name
-        before = self.place(drone, int(time))
-        after = self.place(drone, Replay.shown_turn(time))
-        return before == (end, end) or after == (start, start)
+        return (self._is_stacked(drone, min(int(time), self.turns))
+                and self._is_stacked(drone, Replay.shown_turn(time)))
 
     def ease(self, fraction: float) -> float:
         """Smoothstep easing of the movement within a turn.

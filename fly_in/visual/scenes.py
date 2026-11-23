@@ -151,7 +151,8 @@ class IntroScene(Scene):
         self.text(surface, self.assets.font, "by jawosylu", "topleft",
                   (self.px(10), self.px(6)))
         self.text(surface, self.assets.font,
-                  "Press a key or click to start", "center",
+                  "Press a key or click to start   F toggles fullscreen",
+                  "center",
                   (width / 2, height - self.px(90)))
 
 
@@ -568,7 +569,8 @@ class SimulationScene(Scene):
                           (x, y)).bottom + gap
         self.text(surface, small,
                   "Space pause   Left/Right step   Up/Down speed   "
-                  "Click pin   R restart   Esc quit", "bottomleft",
+                  "Click pin   F fullscreen   R restart   Esc quit",
+                  "bottomleft",
                   (self.px(20), surface.get_height() - self.px(12)))
 
     def _draw_tooltip(self, surface: pg.Surface, lines: list[str]) -> None:
